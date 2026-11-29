@@ -6,4 +6,7 @@ unable to consider candidates who require visa sponsorship
 does not provide visa sponsorship
 Visa Sponsorship Available: No
 visa sponsorship is not automatically provided
-you must have the ability to work in the United States without a need for current or future visa sponsorship
+without a need for current or future visa sponsorship
+without the need for new visa sponsorship
+not able to provide visa sponsorship
+Must not require visa sponsorship

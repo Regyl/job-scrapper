@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Job review</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f6f7fa; color: #172434; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 55rem; margin: 3rem auto; padding: 0 1.25rem; }
+    h1 { margin: 0; font-size: 2rem; }
+    header, li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
+    nav { display: flex; gap: 1.25rem; margin: 1.25rem 0; }
+    a { color: #174b90; overflow-wrap: anywhere; }
+    [aria-current="page"] { font-weight: 700; }
+    button { padding: .5rem .8rem; border: 1px solid #a6b3c1; border-radius: .4rem; background: #fff; color: inherit; font: inherit; cursor: pointer; }
+    header button { background: #174b90; color: #fff; border-color: #174b90; }
+    button:disabled { opacity: .65; cursor: wait; }
+    ul { padding: 0; list-style: none; }
+    li { padding: 1rem; background: #fff; border: 1px solid #dce2eb; border-radius: .5rem; margin-bottom: .5rem; }
+    li div { flex: 1 1 18rem; min-width: 0; }
+    small, #run-status { color: #45566b; }
+    small { display: block; margin-top: .25rem; }
+    [role="alert"] { color: #922b2b; }
+  </style>
+</head>
+<body>
+<main>
+  {% set view = 'all' if show_all else none %}
+  <header>
+    <h1>Job review</h1>
+    <form method="post" action="{{ url_for('start_scrape', view=view) }}">
+      <button id="run-button" {% if status == 'running' or database_error %}disabled{% endif %}>Run scrape</button>
+    </form>
+  </header>
+  <p id="run-status" role="status" data-status="{{ status }}">
+    {% if status == 'running' %}Scrape running. Approve the connection in Chrome if prompted.
+    {% elif status == 'succeeded' %}Scrape finished.
+    {% elif status == 'failed' %}Scrape failed. Check the terminal for details.{% endif %}
+  </p>
+  <nav aria-label="Filter jobs">
+    <a href="{{ url_for('index') }}" {% if not show_all %}aria-current="page"{% endif %}>Unchecked</a>
+    <a href="{{ url_for('index', view='all') }}" {% if show_all %}aria-current="page"{% endif %}>All jobs</a>
+  </nav>
+  {% if database_error %}
+    <p role="alert">Could not load jobs. Check that PostgreSQL is running and the schema has been applied.</p>
+  {% elif jobs %}
+    <ul>
+      {% for job in jobs %}
+        <li>
+          <div>
+            {% if job.url.startswith(('https://', 'http://')) %}
+              <a href="{{ job.url }}">{{ job.title }}</a>
+            {% else %}{{ job.title }}{% endif %}
+            <small>First seen <time datetime="{{ job.first_seen.isoformat() }}">{{ job.first_seen.strftime('%Y-%m-%d %H:%M %Z') }}</time> · {{ 'Checked' if job.checked else 'Unchecked' }}</small>
+          </div>
+          <form method="post" action="{{ url_for('update_job', view=view) }}">
+            <input type="hidden" name="url" value="{{ job.url }}">
+            <input type="hidden" name="checked" value="{{ 'false' if job.checked else 'true' }}">
+            <button>{{ 'Reopen' if job.checked else 'Mark checked' }}</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% elif show_all %}
+    <p>No jobs saved yet.</p>
+  {% else %}
+    <p>No unchecked jobs.</p>
+  {% endif %}
+</main>
+<script>
+  const runStatus = document.querySelector("#run-status");
+  if (runStatus.dataset.status === "running") {
+    async function refreshWhenFinished() {
+      try {
+        const response = await fetch({{ url_for('scrape_status') | tojson }}, {cache: "no-store"});
+        if (response.ok && (await response.json()).status !== "running") {
+          window.location.reload();
+          return;
+        }
+      } catch {
+        // Retry if the local server is temporarily unreachable.
+      }
+      window.setTimeout(refreshWhenFinished, 1500);
+    }
+    window.setTimeout(refreshWhenFinished, 1500);
+  }
+</script>
+</body>
+</html>

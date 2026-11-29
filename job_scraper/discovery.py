@@ -1,0 +1,101 @@
+"""Discover candidate postings through Google Search."""
+
+import re
+import time
+from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+
+
+SEARCHES = (
+    ("lever", 'site:jobs.lever.co ("java" AND "visa sponsorship")'),
+    ("greenhouse", 'site:job-boards.greenhouse.io ("java" AND "visa sponsorship")'),
+)
+POSTINGS = {
+    "lever": (
+        "jobs.lever.co",
+        re.compile(r"/[^/]+/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.I),
+    ),
+    "greenhouse": ("job-boards.greenhouse.io", re.compile(r"/[^/]+/jobs/[0-9]+")),
+}
+NO_RESULTS = re.compile(
+    r"did not match any documents|no results found|couldn't find any results", re.I
+)
+
+
+def search_url(query):
+    return "https://www.google.com/search?" + urlencode({"q": query, "hl": "en"})
+
+
+def posting_url(href, source):
+    url = urlsplit(href)
+    if url.path == "/url" and url.netloc in ("", "www.google.com"):
+        params = parse_qs(url.query)
+        target = params.get("q") or params.get("url")
+        if not target:
+            return None
+        url = urlsplit(target[0])
+
+    host, path_pattern = POSTINGS[source]
+    path = url.path.rstrip("/")
+    if url.scheme != "https" or url.netloc.lower() != host:
+        return None
+    if not path_pattern.fullmatch(path):
+        return None
+    return urlunsplit(("https", host, path, "", ""))
+
+
+def extract_rows(results, source, seen):
+    for result in results:
+        title = result["title"].strip()
+        try:
+            url = posting_url(result["href"], source)
+        except ValueError:
+            continue
+        if title and url and url not in seen:
+            seen.add(url)
+            yield title, url
+
+
+def search_page(page):
+    url = urlsplit(page.url)
+    if url.hostname == "consent.google.com":
+        raise RuntimeError("Complete Google's consent prompt in Chrome, then rerun.")
+    if (
+        url.path.startswith("/sorry")
+        or page.locator('form#captcha-form, iframe[src*="recaptcha"]').count()
+    ):
+        raise RuntimeError("Google presented a CAPTCHA. Try again later in Chrome.")
+    if url.hostname != "www.google.com" or url.path != "/search":
+        raise RuntimeError("Google redirected the search. Check Google Search in Chrome.")
+
+    results = page.locator("#search h3").evaluate_all(
+        """headings => headings.flatMap(heading => {
+            const link = heading.closest('a[href]');
+            if (!link || heading.closest('#tads, #tadsb, [data-text-ad]')) return [];
+            return [{title: heading.innerText, href: link.href}];
+        })"""
+    )
+    if not results and not page.get_by_text(NO_RESULTS).count():
+        raise RuntimeError("Unrecognized Google results page. Check Google Search in Chrome.")
+    return results
+
+
+def fetch_jobs(page, max_pages, phrases):
+    exclusions = [f'-"{phrase}"' for phrase in phrases]
+    rows = []
+    seen = set()
+    for source, query in SEARCHES:
+        url = search_url(" ".join([query, *exclusions]))
+        page.goto(url, wait_until="domcontentloaded")
+        for page_number in range(max_pages):
+            time.sleep(2)
+            rows.extend(extract_rows(search_page(page), source, seen))
+            if page_number + 1 == max_pages:
+                break
+            next_link = page.locator("a#pnnext").or_(
+                page.get_by_role("link", name="Next", exact=True)
+            ).first
+            if not next_link.count():
+                break
+            next_link.click()
+            page.wait_for_load_state("domcontentloaded")
+    return rows

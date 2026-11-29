@@ -1,18 +1,22 @@
 # Java job search scraper
 
 Run the two Google searches for Java jobs mentioning visa sponsorship on Lever
-and Greenhouse. The CSV contains search-result titles and links. Review the
-postings to confirm sponsorship eligibility.
+and Greenhouse. Verified postings are stored in PostgreSQL and can be reviewed
+from a local web page.
 
 ## Setup
 
 Use Python 3.10 or newer and an open Google Chrome session with support for remote
 debugging from the settings page.
 
+From the repository root, create a virtual environment and install the runtime
+dependencies. Dependency groups require pip 25.1 or newer.
+
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements.txt
+python -m pip install --upgrade 'pip>=25.1'
+python -m pip install --group runtime
 ```
 
 In your current Chrome window, open `chrome://inspect/#remote-debugging` and
@@ -21,21 +25,58 @@ The script opens one search tab and closes it when finished.
 
 ## Run
 
+Start PostgreSQL and apply the schema from the repository root. The schema
+command can be rerun with the same Docker volume.
+
 ```sh
-python scrape_jobs.py
-python scrape_jobs.py --max-pages 1 --output jobs.csv
+docker compose up -d --wait
+docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U user -d db < schema.sql
 ```
 
-The default is three Google result pages per query. A successful run replaces
-`jobs.csv` with UTF-8 columns `title` and `url`. Duplicate posting
-links appear once. A successful search with no matching postings produces a
-header-only file. If a search fails, the previous CSV is preserved.
+Launch the review page on the same machine as Chrome.
+
+```sh
+python review_jobs.py
+```
+
+Open [Job review](http://127.0.0.1:8000). Use **Run scrape** to fetch jobs and
+**Mark checked** to clear them from the unchecked view. Open **All jobs** to
+see checked posts or reopen them.
+
+You can also run the scraper from the terminal.
+
+```sh
+python scrape_jobs.py
+python scrape_jobs.py --max-pages 1
+```
+
+The default is three Google result pages per query. New links are saved with
+their first-seen time and start unchecked. Rediscovered links can get updated
+titles and keep their first-seen time and review status. Older postings stay
+in the database, including after an empty scrape. The scraper excludes
+postings that return HTTP 404 and reports verification errors before saving
+anything from the run. The previous `jobs.csv` is an archive.
+
+Both commands use the local Compose database by default. Set `DATABASE_URL`
+to use a different PostgreSQL connection, and apply `schema.sql` there first.
 
 If Google requests consent, complete the prompt in Chrome before rerunning.
 If Google presents a CAPTCHA, try again later.
+
+## Run tests
+
+From the repository root with the virtual environment active, install the test
+group, which includes the runtime dependencies, and run pytest.
+
+```sh
+python -m pip install --group test
+python -m pytest
+```
 
 ## Edit search exclusions
 
 Add or remove phrases in `exclusions.txt`, one plain phrase per line. The
 scraper ignores blank lines and applies every phrase as a quoted Google
-exclusion to both searches. Save the file as UTF-8.
+exclusion to both searches. It also checks the descriptions fetched from Lever
+and Greenhouse for those phrases, allowing differences in case, Unicode
+formatting, and whitespace. Save the file as UTF-8.
