@@ -1,9 +1,11 @@
 import argparse
 import logging
 import math
+import os
 import sys
 from pathlib import Path
 
+from dotenv import dotenv_values
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
 from psycopg import Error as DatabaseError
 
@@ -21,22 +23,25 @@ from repository.jobs import save_jobs
 log = logging.getLogger(__name__)
 
 EXCLUSIONS_FILE = Path(__file__).parent / "data" / "exclusions.txt"
+ENV_FILE = Path(__file__).resolve().with_name(".env")
 LOCATION_EXCLUSIONS_FILE = EXCLUSIONS_FILE.with_name("location-exclusions.txt")
 TARGET_LOCATIONS_FILE = EXCLUSIONS_FILE.with_name("target-locations.txt")
 
 
-def verify_rows(request, rows, patterns, excluded_locations):
+def verify_rows(request, rows, patterns, excluded_locations, *, delay_seconds=1, attempts=2):
     verified = []
     failures = 0
     for title, url in rows:
         stage = "public posting page"
         try:
-            if not posting_page_exists(request, url):
+            if not posting_page_exists(request, url, delay_seconds=delay_seconds, attempts=attempts):
                 log.info("Excluded %s (%s returned HTTP 404)", url, stage)
                 continue
 
             stage = "job board API"
-            details = fetch_posting_details(request, url)
+            details = fetch_posting_details(
+                request, url, delay_seconds=delay_seconds, attempts=attempts
+            )
             if details is None:
                 log.info("Excluded %s (%s not found details)", url, stage)
                 continue
@@ -60,7 +65,7 @@ def verify_rows(request, rows, patterns, excluded_locations):
     return verified
 
 
-def scrape(max_pages, delay_seconds=2, *, specific_countries_only=False):
+def scrape(max_pages, delay_seconds=2, *, specific_countries_only=False, attempts=2):
     countries = ()
     if specific_countries_only:
         try:
@@ -97,33 +102,50 @@ def scrape(max_pages, delay_seconds=2, *, specific_countries_only=False):
                 page.close()
         request = playwright.request.new_context()
         try:
-            return verify_rows(request, rows, patterns, excluded_locations)
+            return verify_rows(
+                request, rows, patterns, excluded_locations,
+                delay_seconds=delay_seconds, attempts=attempts,
+            )
         finally:
             request.dispose()
 
 
+def _read_number(settings, name, default, convert, is_valid, requirement):
+    try:
+        value = convert((settings.get(name, default) or "").strip())
+    except ValueError:
+        raise ValueError(f"{name} must be {requirement}") from None
+    if not is_valid(value):
+        raise ValueError(f"{name} must be {requirement}")
+    return value
+
+
 def main():
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
-    parser = argparse.ArgumentParser(description="Save Java job search results to PostgreSQL.")
-    parser.add_argument("--max-pages", type=int, default=20, help="pages per query")
-    parser.add_argument(
-        "--specific-countries-only", action="store_true", default=False,
-        help="run one search per job board and country in data/target-locations.txt",
-    )
-    parser.add_argument(
-        "--delay-seconds", type=float, default=1,
-        help="seconds to wait before reading each search results page",
-    )
-    args = parser.parse_args()
-    if args.max_pages < 1:
-        parser.error("--max-pages must be at least 1")
-    if not math.isfinite(args.delay_seconds) or args.delay_seconds < 0:
-        parser.error("--delay-seconds must be a finite, non-negative number")
+
+    try:
+        settings = dotenv_values(ENV_FILE)
+        settings.update(os.environ)
+        max_pages = _read_number(
+            settings, "MAX_PAGES", "20", int, lambda value: value >= 1, "an integer of at least 1"
+        )
+        delay_seconds = _read_number(
+            settings, "DELAY_SECONDS", "1", float, lambda value: math.isfinite(value) and value >= 0,
+            "a finite, non-negative number",
+        )
+        attempts = _read_number(
+            settings, "POSTING_ATTEMPTS", "2", int, lambda value: value >= 1, "an integer of at least 1"
+        )
+        countries_setting = (settings.get("SPECIFIC_COUNTRIES_ONLY", "false") or "").strip().lower()
+        if countries_setting not in {"true", "false"}:
+            raise ValueError("SPECIFIC_COUNTRIES_ONLY must be true or false")
+    except (ValueError, OSError) as e:
+        log.error(e)
 
     try:
         rows = scrape(
-            args.max_pages, delay_seconds=args.delay_seconds,
-            specific_countries_only=args.specific_countries_only,
+            max_pages, delay_seconds=delay_seconds,
+            specific_countries_only=countries_setting == "true", attempts=attempts,
         )
         save_jobs(rows)
     except (RuntimeError, PlaywrightError, DatabaseError, OSError, UnicodeError) as error:

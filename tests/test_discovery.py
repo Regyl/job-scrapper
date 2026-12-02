@@ -1,4 +1,4 @@
-from unittest.mock import Mock
+from unittest.mock import Mock, call
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -44,18 +44,24 @@ def test_captcha_during_pagination_preserves_results(monkeypatch):
     ]
     next_link = Mock()
     next_link.or_.return_value.first.count.return_value = 1
+    next_link.or_.return_value.first.get_attribute.return_value = (
+        "/search?q=java&start=10&hl=en"
+    )
     page.locator.side_effect = {
         'form#captcha-form, iframe[src*="recaptcha"]': captcha,
         "#search h3": headings,
-        "a#pnnext": next_link,
+        "a#pnnext[href]": next_link,
     }.__getitem__
 
     assert discovery.fetch_jobs(page, max_pages=2, phrases=[]) == [
         ("First", f"{BOARD_URL}/1"),
         ("Second", f"{BOARD_URL}/2"),
     ]
-    page.goto.assert_called_once()
-    next_link.or_.return_value.first.click.assert_called_once()
+    assert page.goto.call_args_list == [
+        call(discovery.search_url("java"), wait_until="domcontentloaded"),
+        call(f"{SEARCH_URL}&start=10&hl=en", wait_until="domcontentloaded"),
+    ]
+    next_link.or_.return_value.first.click.assert_not_called()
     page.wait_for_timeout.assert_called_once()
 
 

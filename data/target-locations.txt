@@ -1,6 +1,7 @@
 Spain
 Portugal
+Germany
+Poland
+France
 Canada
 United Kingdom
-Ireland
-Netherlands

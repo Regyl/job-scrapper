@@ -3,7 +3,7 @@
 import logging
 import re
 import time
-from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit, urlunsplit
 
 from playwright.sync_api import Error as PlaywrightError
 
@@ -124,11 +124,13 @@ def fetch_jobs(page, max_pages, phrases, delay_seconds=2, *, countries=()):
             rows.extend(extract_rows(search_page(page), source, seen))
             if page_number + 1 == max_pages:
                 break
-            next_link = page.locator("a#pnnext").or_(
+            next_link = page.locator("a#pnnext[href]").or_(
                 page.get_by_role("link", name="Next", exact=True)
             ).first
             if not next_link.count():
                 break
-            next_link.click()
-            page.wait_for_load_state("domcontentloaded")
+            href = next_link.get_attribute("href")
+            if not href:
+                break
+            page.goto(urljoin(page.url, href), wait_until="domcontentloaded")
     return rows

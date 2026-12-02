@@ -43,21 +43,31 @@ Open [Job review](http://127.0.0.1:8000). Use **Run scrape** to fetch jobs and
 **Mark checked** to clear them from the unchecked view. Open **All jobs** to
 see checked posts or reopen them.
 
-You can also run the scraper from the terminal.
+Copy `.env.example` to `.env` next to `scrape_jobs.py` to change the scraper
+settings. Exported environment variables override the file. The same settings
+apply when the review page starts the scraper.
 
 ```sh
+cp .env.example .env
 python scrape_jobs.py
-python scrape_jobs.py --max-pages 1
-python scrape_jobs.py --specific-countries-only
+MAX_PAGES=1 python scrape_jobs.py
+SPECIFIC_COUNTRIES_ONLY=true python scrape_jobs.py
 ```
 
-The country flag reads `data/target-locations.txt` and runs one Google query
+| Variable | Default | Description |
+|---|---:|---|
+| `MAX_PAGES` | `20` | Google result pages per query, at least one. |
+| `DELAY_SECONDS` | `1` | Finite, non-negative wait in seconds for Google result pages and verification retries. |
+| `SPECIFIC_COUNTRIES_ONLY` | `false` | Set to `true` to search by target country. |
+| `POSTING_ATTEMPTS` | `2` | Total attempts per public page or job-board API request, including the initial request. Set to `1` to disable retries. |
+
+Country-specific search reads `data/target-locations.txt` and runs one Google query
 per job board and country. The current list produces 12 queries across Lever
 and Greenhouse. Edit the UTF-8 file with one country per line. The country is a
 quoted search term, so a posting can match when it mentions the country even
 if its listed location is elsewhere.
 
-The default is three Google result pages per query. New links are saved with
+New links are saved with
 their first-seen time and start unchecked. Rediscovered links can get updated
 titles and locations and keep their first-seen time and review status. Jobs
 without a location from the job board are stored with a NULL location. Older

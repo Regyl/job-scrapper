@@ -4,6 +4,7 @@ runtime = [
     "psycopg[binary]>=3.2,<4",
     "greenlet==3.5.6",
     "playwright==1.65.2",
+    "python-dotenv>=1,<2",
 ]
 test = [
     { include-group = "runtime" },

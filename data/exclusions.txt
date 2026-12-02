@@ -2,6 +2,7 @@ United States
 Mexico
 India
 Ukraine
+China
 no visa sponsorship
 visa sponsorship is generally not available
 visa sponsorship is not available
@@ -23,3 +24,5 @@ unable to provide visa sponsorship
 without requiring visa sponsorship
 must be currently authorized to work in the location
 without needing visa sponsorship
+This role does not include visa sponsorship
+without the need for employer sponsorship

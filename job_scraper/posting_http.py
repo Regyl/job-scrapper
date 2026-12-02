@@ -10,35 +10,42 @@ from .exclusions import posting_description
 
 
 TRANSIENT_STATUSES = {408, 429, 500, 502, 503, 504}
+PUBLIC_PAGE_RETRY_STATUSES = TRANSIENT_STATUSES | {403}
 
 
-def _get_response(request, url):
-    for attempt in range(2):
+def _get_response(request, url, retry_statuses, delay_seconds, attempts):
+    if attempts < 1:
+        raise ValueError("attempts must be at least 1")
+    for attempt in range(attempts):
+        can_retry = attempt + 1 < attempts
         if attempt:
-            time.sleep(1)
+            time.sleep(delay_seconds)
         try:
             response = request.get(url, timeout=10_000)
         except PlaywrightError:
-            if attempt:
+            if not can_retry:
                 raise
             continue
-        if response.status in TRANSIENT_STATUSES and not attempt:
+        if response.status in retry_statuses and can_retry:
             response.dispose()
             continue
         return response
 
 
 @contextmanager
-def _open_response(request, url):
-    response = _get_response(request, url)
+def _open_response(request, url, *, delay_seconds, attempts, retry_statuses=TRANSIENT_STATUSES):
+    response = _get_response(request, url, retry_statuses, delay_seconds, attempts)
     try:
         yield response
     finally:
         response.dispose()
 
 
-def posting_page_exists(request, url):
-    with _open_response(request, url) as response:
+def posting_page_exists(request, url, *, delay_seconds=1, attempts=2):
+    with _open_response(
+        request, url, delay_seconds=delay_seconds, attempts=attempts,
+        retry_statuses=PUBLIC_PAGE_RETRY_STATUSES,
+    ) as response:
         if response.status == 404:
             return False
         if not response.ok:
@@ -67,7 +74,7 @@ def _posting_location(payload, host):
     return " / ".join(names) or None
 
 
-def fetch_posting_details(request, url):
+def fetch_posting_details(request, url, *, delay_seconds=1, attempts=2):
     posting = urlsplit(url)
     board, *_, job_id = posting.path.strip("/").split("/")
     if posting.hostname == "jobs.lever.co":
@@ -77,7 +84,7 @@ def fetch_posting_details(request, url):
         source = "greenhouse"
         endpoint = f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{job_id}"
 
-    with _open_response(request, endpoint) as response:
+    with _open_response(request, endpoint, delay_seconds=delay_seconds, attempts=attempts) as response:
         if response.status == 404:
             return None
         if not response.ok:

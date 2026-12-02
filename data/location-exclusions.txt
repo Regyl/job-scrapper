@@ -1,6 +1,12 @@
 India
 Mexico
 Ukraine
+Taiwan
+China
+South Korea
+Hong Kong
+Singapore
+Colombia
 United States
 USA
 Boston
@@ -25,3 +31,13 @@ Needham, MA
 Chicago, IL
 Tel Aviv
 Austin - TX
+Menlo Park, CA
+Bellevue, WA
+Lehi, Utah
+San Jose, CA
+Herndon, VA
+Bethesda, MD
+Annapolis Junction, MD
+Richmond
+Washington, DC
+Santa Clara
