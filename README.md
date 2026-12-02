@@ -62,7 +62,8 @@ Both commands use the local Compose database by default. Set `DATABASE_URL`
 to use a different PostgreSQL connection, and apply `schema.sql` there first.
 
 If Google requests consent, complete the prompt in Chrome before rerunning.
-If Google presents a CAPTCHA, try again later.
+If Google presents a CAPTCHA, solve it in the Chrome tab opened by the scraper.
+Discovery pauses and resumes automatically once the challenge clears.
 
 ## Run tests
 

@@ -31,7 +31,8 @@ def list_jobs(show_all):
     with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
-            SELECT title, url, location, first_seen, checked FROM jobs
+            SELECT title, url, location, company_name, source, first_seen, checked
+            FROM jobs
             WHERE %s OR NOT checked
             ORDER BY first_seen DESC, url
             """,

@@ -52,6 +52,7 @@
             {% if job.url.startswith(('https://', 'http://')) %}
               <a href="{{ job.url }}">{{ job.title }}</a>
             {% else %}{{ job.title }}{% endif %}
+            <small>Company: {{ job.company_name }} · Source: {{ job.source }}</small>
             {% if job.location %}<small>{{ job.location }}</small>{% endif %}
             <small>First seen <time datetime="{{ job.first_seen.isoformat() }}">{{ job.first_seen.strftime('%Y-%m-%d %H:%M %Z') }}</time> · {{ 'Checked' if job.checked else 'Unchecked' }}</small>
           </div>

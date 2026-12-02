@@ -1,9 +1,14 @@
 """Discover candidate postings through Google Search."""
 
+import logging
 import re
 import time
 from urllib.parse import parse_qs, urlencode, urlsplit, urlunsplit
 
+from playwright.sync_api import Error as PlaywrightError
+
+
+log = logging.getLogger(__name__)
 
 SEARCHES = (
     ("lever", 'site:jobs.lever.co ("java" AND "visa sponsorship")'),
@@ -55,15 +60,36 @@ def extract_rows(results, source, seen):
             yield title, url
 
 
+def captcha_present(page):
+    url = urlsplit(page.url)
+    return url.hostname != "consent.google.com" and (
+        url.path.startswith("/sorry")
+        or page.locator('form#captcha-form, iframe[src*="recaptcha"]').count()
+    )
+
+
+def wait_for_captcha(page):
+    log.warning("Google presented a CAPTCHA. Solve it in Chrome to resume discovery.")
+    try:
+        while True:
+            page.wait_for_timeout(1000)
+            if page.is_closed():
+                raise RuntimeError("Chrome tab closed while waiting for the CAPTCHA.")
+            page.wait_for_load_state("domcontentloaded", timeout=0)
+            if not captcha_present(page):
+                return
+    except PlaywrightError as error:
+        if page.is_closed():
+            raise RuntimeError("Chrome tab closed while waiting for the CAPTCHA.") from error
+        raise
+
+
 def search_page(page):
+    if captcha_present(page):
+        wait_for_captcha(page)
     url = urlsplit(page.url)
     if url.hostname == "consent.google.com":
         raise RuntimeError("Complete Google's consent prompt in Chrome, then rerun.")
-    if (
-        url.path.startswith("/sorry")
-        or page.locator('form#captcha-form, iframe[src*="recaptcha"]').count()
-    ):
-        raise RuntimeError("Google presented a CAPTCHA. Try again later in Chrome.")
     if url.hostname != "www.google.com" or url.path != "/search":
         raise RuntimeError("Google redirected the search. Check Google Search in Chrome.")
 
