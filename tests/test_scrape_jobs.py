@@ -1,5 +1,6 @@
 import logging
-from unittest.mock import Mock
+import sys
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from playwright.sync_api import Error as PlaywrightError
@@ -11,6 +12,49 @@ from job_scraper.exclusions import exclusion_patterns, load_location_exclusions
 BOARD = "https://job-boards.greenhouse.io/ninjaone/jobs"
 API = "https://boards-api.greenhouse.io/v1/boards/ninjaone/jobs"
 NINJAONE_JOB_ID = "4479946009"
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_cli_passes_target_countries_to_discovery(monkeypatch, tmp_path, enabled):
+    target_file = tmp_path / "target-locations.txt"
+    monkeypatch.setattr(scrape_jobs, "TARGET_LOCATIONS_FILE", target_file)
+    argv = ["scrape_jobs.py", "--max-pages", "1"]
+    expected = ()
+    if enabled:
+        target_file.write_text(" Spain  \n\nUnited Kingdom\nSpain\n", encoding="utf-8")
+        argv.append("--specific-countries-only")
+        expected = ("Spain", "United Kingdom")
+    monkeypatch.setattr(sys, "argv", argv)
+    playwright = MagicMock()
+    session = playwright.return_value.__enter__.return_value
+    session.chromium.connect_over_cdp.return_value.contexts = [Mock()]
+    monkeypatch.setattr(scrape_jobs, "sync_playwright", playwright)
+    fetch_jobs = Mock(return_value=[])
+    save_jobs = Mock()
+    monkeypatch.setattr(scrape_jobs, "fetch_jobs", fetch_jobs)
+    monkeypatch.setattr(scrape_jobs, "save_jobs", save_jobs)
+
+    assert scrape_jobs.main() == 0
+    assert fetch_jobs.call_args.kwargs["countries"] == expected
+    save_jobs.assert_called_once_with([])
+
+
+@pytest.mark.parametrize("contents", [None, "  \n", b"\xff"])
+def test_cli_reports_invalid_target_file_before_chrome(monkeypatch, tmp_path, caplog, contents):
+    target_file = tmp_path / "target-locations.txt"
+    if isinstance(contents, bytes):
+        target_file.write_bytes(contents)
+    elif contents is not None:
+        target_file.write_text(contents, encoding="utf-8")
+    monkeypatch.setattr(scrape_jobs, "TARGET_LOCATIONS_FILE", target_file)
+    monkeypatch.setattr(sys, "argv", ["scrape_jobs.py", "--specific-countries-only"])
+    playwright = Mock()
+    monkeypatch.setattr(scrape_jobs, "sync_playwright", playwright)
+
+    assert scrape_jobs.main() == 1
+    assert caplog.records[-1].levelno == logging.ERROR
+    assert str(target_file) in caplog.records[-1].getMessage()
+    playwright.assert_not_called()
 
 
 def response(status, payload=None):
@@ -146,7 +190,8 @@ def test_verification_failure_logs_context_and_prevents_saving(
     save = Mock()
     monkeypatch.setattr(
         scrape_jobs, "scrape",
-        lambda max_pages, delay_seconds: scrape_jobs.verify_rows(request, rows, [], set()),
+            lambda max_pages, delay_seconds, specific_countries_only=False:
+                scrape_jobs.verify_rows(request, rows, [], set()),
     )
     monkeypatch.setattr(scrape_jobs, "save_jobs", save)
     monkeypatch.setattr(scrape_jobs.sys, "argv", ["scrape_jobs.py"])

@@ -22,6 +22,7 @@ log = logging.getLogger(__name__)
 
 EXCLUSIONS_FILE = Path(__file__).parent / "data" / "exclusions.txt"
 LOCATION_EXCLUSIONS_FILE = EXCLUSIONS_FILE.with_name("location-exclusions.txt")
+TARGET_LOCATIONS_FILE = EXCLUSIONS_FILE.with_name("target-locations.txt")
 
 
 def verify_rows(request, rows, patterns, excluded_locations):
@@ -59,7 +60,16 @@ def verify_rows(request, rows, patterns, excluded_locations):
     return verified
 
 
-def scrape(max_pages, delay_seconds=2):
+def scrape(max_pages, delay_seconds=2, *, specific_countries_only=False):
+    countries = ()
+    if specific_countries_only:
+        try:
+            countries = tuple(dict.fromkeys(load_phrases(TARGET_LOCATIONS_FILE)))
+        except (OSError, UnicodeError) as error:
+            raise RuntimeError(f"Could not read {TARGET_LOCATIONS_FILE}: {error}") from error
+        if not countries:
+            raise RuntimeError(f"No target countries in {TARGET_LOCATIONS_FILE}")
+
     phrases = load_phrases(EXCLUSIONS_FILE)
     patterns = exclusion_patterns(phrases)
     excluded_locations = load_location_exclusions(LOCATION_EXCLUSIONS_FILE)
@@ -79,7 +89,9 @@ def scrape(max_pages, delay_seconds=2):
             raise RuntimeError("Chrome did not expose a browser context.")
         page = browser.contexts[0].new_page()
         try:
-            rows = fetch_jobs(page, max_pages, phrases, delay_seconds=delay_seconds)
+            rows = fetch_jobs(
+                page, max_pages, phrases, delay_seconds=delay_seconds, countries=countries
+            )
         finally:
             if not page.is_closed():
                 page.close()
@@ -95,6 +107,10 @@ def main():
     parser = argparse.ArgumentParser(description="Save Java job search results to PostgreSQL.")
     parser.add_argument("--max-pages", type=int, default=20, help="pages per query")
     parser.add_argument(
+        "--specific-countries-only", action="store_true", default=False,
+        help="run one search per job board and country in data/target-locations.txt",
+    )
+    parser.add_argument(
         "--delay-seconds", type=float, default=1,
         help="seconds to wait before reading each search results page",
     )
@@ -105,7 +121,10 @@ def main():
         parser.error("--delay-seconds must be a finite, non-negative number")
 
     try:
-        rows = scrape(args.max_pages, delay_seconds=args.delay_seconds)
+        rows = scrape(
+            args.max_pages, delay_seconds=args.delay_seconds,
+            specific_countries_only=args.specific_countries_only,
+        )
         save_jobs(rows)
     except (RuntimeError, PlaywrightError, DatabaseError, OSError, UnicodeError) as error:
         log.error("%s", error)

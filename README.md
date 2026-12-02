@@ -48,7 +48,14 @@ You can also run the scraper from the terminal.
 ```sh
 python scrape_jobs.py
 python scrape_jobs.py --max-pages 1
+python scrape_jobs.py --specific-countries-only
 ```
+
+The country flag reads `data/target-locations.txt` and runs one Google query
+per job board and country. The current list produces 12 queries across Lever
+and Greenhouse. Edit the UTF-8 file with one country per line. The country is a
+quoted search term, so a posting can match when it mentions the country even
+if its listed location is elsewhere.
 
 The default is three Google result pages per query. New links are saved with
 their first-seen time and start unchecked. Rediscovered links can get updated

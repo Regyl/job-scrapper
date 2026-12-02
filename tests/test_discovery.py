@@ -1,4 +1,5 @@
 from unittest.mock import Mock
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from playwright.sync_api import Error as PlaywrightError
@@ -65,3 +66,31 @@ def test_chrome_tab_closure_ends_captcha_wait():
 
     with pytest.raises(RuntimeError, match="Chrome tab closed while waiting for the CAPTCHA"):
         discovery.search_page(page)
+
+
+@pytest.mark.parametrize(
+    "countries",
+    [(), ("Spain", "Portugal", "Canada", "United Kingdom", "Ireland", "Netherlands")],
+)
+def test_searches_by_board_and_country(monkeypatch, countries):
+    page = Mock()
+    lever = "https://jobs.lever.co/company/12345678-1234-1234-1234-123456789abc"
+    greenhouse = f"{BOARD_URL}/1"
+    monkeypatch.setattr(discovery, "search_page", lambda page: [
+        {"title": "Lever job", "href": lever},
+        {"title": "Greenhouse job", "href": greenhouse},
+    ])
+
+    assert discovery.fetch_jobs(
+        page, max_pages=1, phrases=["no visa"], delay_seconds=0, countries=countries
+    ) == [("Lever job", lever), ("Greenhouse job", greenhouse)]
+
+    queries = [
+        parse_qs(urlsplit(call.args[0]).query)["q"][0]
+        for call in page.goto.call_args_list
+    ]
+    assert queries == [
+        f'site:{host} ("java" AND "visa sponsorship"{country_term}) -"no visa"'
+        for host in ("jobs.lever.co", "job-boards.greenhouse.io")
+        for country_term in ([f' AND "{country}"' for country in countries] or [""])
+    ]

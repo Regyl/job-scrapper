@@ -1,3 +1,7 @@
+United States
+Mexico
+India
+Ukraine
 no visa sponsorship
 visa sponsorship is generally not available
 visa sponsorship is not available
@@ -12,8 +16,10 @@ without the need for visa sponsorship
 not able to provide visa sponsorship
 Must not require visa sponsorship
 without the need for current or future employer-sponsored visa sponsorship
-Applicants must be legally authorized to work in the country
-United States
-Mexico
-India
-Ukraine
+must be legally authorized to work in the country
+we do not offer visa sponsorship
+position is not available for visa sponsorship
+unable to provide visa sponsorship
+without requiring visa sponsorship
+must be currently authorized to work in the location
+without needing visa sponsorship

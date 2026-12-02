@@ -105,11 +105,18 @@ def search_page(page):
     return results
 
 
-def fetch_jobs(page, max_pages, phrases, delay_seconds=2):
+def fetch_jobs(page, max_pages, phrases, delay_seconds=2, *, countries=()):
     exclusions = [f'-"{phrase}"' for phrase in phrases]
+    searches = SEARCHES
+    if countries:
+        searches = [
+            (source, f'{query.removesuffix(")")} AND "{country}")')
+            for source, query in SEARCHES
+            for country in countries
+        ]
     rows = []
     seen = set()
-    for source, query in SEARCHES:
+    for source, query in searches:
         url = search_url(" ".join([query, *exclusions]))
         page.goto(url, wait_until="domcontentloaded")
         for page_number in range(max_pages):
