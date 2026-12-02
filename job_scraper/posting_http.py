@@ -1,4 +1,4 @@
-"""Check public posting pages and fetch job-board descriptions."""
+"""Check public posting pages and fetch job-board details."""
 
 import time
 from contextlib import contextmanager
@@ -46,12 +46,35 @@ def posting_page_exists(request, url):
         return True
 
 
-def fetch_description(request, url):
+def _posting_location(payload, host):
+    if host == "jobs.lever.co":
+        categories = payload.get("categories")
+        if not isinstance(categories, dict):
+            return None
+        locations = [categories.get("location")]
+        additional = categories.get("allLocations")
+        if isinstance(additional, list):
+            locations.extend(additional)
+    else:
+        location = payload.get("location")
+        if not isinstance(location, dict):
+            return None
+        locations = [location.get("name")]
+
+    names = dict.fromkeys(
+        name.strip() for name in locations if isinstance(name, str) and name.strip()
+    )
+    return " / ".join(names) or None
+
+
+def fetch_posting_details(request, url):
     posting = urlsplit(url)
     board, *_, job_id = posting.path.strip("/").split("/")
     if posting.hostname == "jobs.lever.co":
+        source = "lever.co"
         endpoint = f"https://api.lever.co/v0/postings/{board}/{job_id}"
     else:
+        source = "greenhouse"
         endpoint = f"https://boards-api.greenhouse.io/v1/boards/{board}/jobs/{job_id}"
 
     with _open_response(request, endpoint) as response:
@@ -59,4 +82,7 @@ def fetch_description(request, url):
             return None
         if not response.ok:
             raise ValueError(f"job board API returned HTTP {response.status}")
-        return posting_description(response.json(), posting.hostname, job_id)
+        payload = response.json()
+        description = posting_description(payload, posting.hostname, job_id)
+        location = _posting_location(payload, posting.hostname)
+        return description, location, board, source

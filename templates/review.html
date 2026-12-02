@@ -20,7 +20,7 @@
     li { padding: 1rem; background: #fff; border: 1px solid #dce2eb; border-radius: .5rem; margin-bottom: .5rem; }
     li div { flex: 1 1 18rem; min-width: 0; }
     small, #run-status { color: #45566b; }
-    small { display: block; margin-top: .25rem; }
+    small { display: block; margin-top: .25rem; overflow-wrap: anywhere; }
     [role="alert"] { color: #922b2b; }
   </style>
 </head>
@@ -52,6 +52,7 @@
             {% if job.url.startswith(('https://', 'http://')) %}
               <a href="{{ job.url }}">{{ job.title }}</a>
             {% else %}{{ job.title }}{% endif %}
+            {% if job.location %}<small>{{ job.location }}</small>{% endif %}
             <small>First seen <time datetime="{{ job.first_seen.isoformat() }}">{{ job.first_seen.strftime('%Y-%m-%d %H:%M %Z') }}</time> · {{ 'Checked' if job.checked else 'Unchecked' }}</small>
           </div>
           <form method="post" action="{{ url_for('update_job', view=view) }}">

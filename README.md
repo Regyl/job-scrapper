@@ -52,8 +52,9 @@ python scrape_jobs.py --max-pages 1
 
 The default is three Google result pages per query. New links are saved with
 their first-seen time and start unchecked. Rediscovered links can get updated
-titles and keep their first-seen time and review status. Older postings stay
-in the database, including after an empty scrape. The scraper excludes
+titles and locations and keep their first-seen time and review status. Jobs
+without a location from the job board are stored with a NULL location. Older
+postings stay in the database, including after an empty scrape. The scraper excludes
 postings that return HTTP 404 and reports verification errors before saving
 anything from the run. The previous `jobs.csv` is an archive.
 
@@ -80,3 +81,9 @@ scraper ignores blank lines and applies every phrase as a quoted Google
 exclusion to both searches. It also checks the descriptions fetched from Lever
 and Greenhouse for those phrases, allowing differences in case, Unicode
 formatting, and whitespace. Save the file as UTF-8.
+
+Add or remove locations in `data/location-exclusions.txt`, one full location
+per line. The scraper compares each line with the full location it would save,
+including case, spaces, and punctuation. For a posting with several locations,
+copy the whole value, including the ` / ` separators. Blank lines are ignored.
+The filter applies during scraping. Jobs already saved stay in the database.

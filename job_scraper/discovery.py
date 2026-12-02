@@ -79,7 +79,7 @@ def search_page(page):
     return results
 
 
-def fetch_jobs(page, max_pages, phrases):
+def fetch_jobs(page, max_pages, phrases, delay_seconds=2):
     exclusions = [f'-"{phrase}"' for phrase in phrases]
     rows = []
     seen = set()
@@ -87,7 +87,7 @@ def fetch_jobs(page, max_pages, phrases):
         url = search_url(" ".join([query, *exclusions]))
         page.goto(url, wait_until="domcontentloaded")
         for page_number in range(max_pages):
-            time.sleep(2)
+            time.sleep(delay_seconds)
             rows.extend(extract_rows(search_page(page), source, seen))
             if page_number + 1 == max_pages:
                 break

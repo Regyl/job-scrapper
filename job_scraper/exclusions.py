@@ -103,5 +103,10 @@ def load_phrases(path):
     return [phrase for line in lines if (phrase := line.strip())]
 
 
+def load_location_exclusions(path):
+    lines = path.read_text(encoding="utf-8-sig").split("\n")
+    return {line for line in lines if line.strip()}
+
+
 def matches_exclusion(description, patterns):
     return any(pattern.search(description) for pattern in patterns)

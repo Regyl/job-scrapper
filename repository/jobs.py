@@ -15,8 +15,13 @@ def save_jobs(rows):
     with connect() as connection, connection.cursor() as cursor:
         cursor.executemany(
             """
-            INSERT INTO jobs (title, url) VALUES (%s, %s)
-            ON CONFLICT (url) DO UPDATE SET title = EXCLUDED.title
+            INSERT INTO jobs (title, url, location, company_name, source)
+            VALUES (%s, %s, %s, %s, %s)
+            ON CONFLICT (url) DO UPDATE
+                SET title = EXCLUDED.title,
+                    location = EXCLUDED.location,
+                    company_name = EXCLUDED.company_name,
+                    source = EXCLUDED.source
             """,
             rows,
         )
@@ -26,7 +31,7 @@ def list_jobs(show_all):
     with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
-            SELECT title, url, first_seen, checked FROM jobs
+            SELECT title, url, location, first_seen, checked FROM jobs
             WHERE %s OR NOT checked
             ORDER BY first_seen DESC, url
             """,
