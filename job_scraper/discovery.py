@@ -13,11 +13,6 @@ from playwright.sync_api import Page
 
 log = logging.getLogger(__name__)
 
-SEARCHES = (
-    ("lever", 'site:jobs.lever.co ("java" AND "visa sponsorship")'),
-    ("greenhouse", 'site:job-boards.greenhouse.io ("java" AND "visa sponsorship")'),
-    ("ashby", 'site:jobs.ashbyhq.com ("java" AND "visa sponsorship")'),
-)
 UUID_PATTERN = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 POSTINGS = {
     "lever": ("jobs.lever.co", re.compile(rf"/[^/]+/{UUID_PATTERN}", re.I)),
@@ -124,16 +119,18 @@ def fetch_jobs(
     phrases: Iterable[str],
     delay_seconds: float = 2,
     *,
+    target_filters: Iterable[str],
     countries: Iterable[str] = (),
 ) -> list[CandidateRow]:
     exclusions = [f'-"{phrase}"' for phrase in phrases]
-    searches: Iterable[tuple[str, str]] = SEARCHES
-    if countries:
-        searches = [
-            (source, f'{query.removesuffix(")")} AND "{country}")')
-            for source, query in SEARCHES
-            for country in countries
-        ]
+    filters = tuple(target_filters)
+    country_terms = tuple(f' AND "{country}"' for country in countries) or ("",)
+    searches = (
+        (source, f'site:{host} ("java" AND "{phrase}"{country_term})')
+        for source, (host, _) in POSTINGS.items()
+        for phrase in filters
+        for country_term in country_terms
+    )
     rows = []
     seen = set()
     for source, query in searches:

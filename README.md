@@ -1,8 +1,8 @@
 # Java job search scraper
 
-Run Google searches for Java jobs mentioning visa sponsorship on Lever,
-Greenhouse, and Ashby. Verified postings are stored in PostgreSQL and can be
-reviewed from a local web page.
+Run Google searches for Java jobs mentioning phrases from `data/target-filters.txt`
+on Lever, Greenhouse, and Ashby. Verified postings are stored in PostgreSQL and
+can be reviewed from a local web page.
 
 ## Setup
 
@@ -61,10 +61,14 @@ SPECIFIC_COUNTRIES_ONLY=true python scrape_jobs.py
 | `SPECIFIC_COUNTRIES_ONLY` | `false` | Set to `true` to search by target country. |
 | `POSTING_ATTEMPTS` | `2` | Total attempts per public page or job-board API request, including the initial request. Set to `1` to disable retries. |
 
+Edit `data/target-filters.txt` with one phrase per line. The scraper ignores blank
+lines and runs a separate Google query for each source and phrase, combining the
+quoted phrase with `"java"`. Save the file as UTF-8 with at least one phrase.
+
 Country-specific search reads `data/target-locations.txt` and runs one Google query
-per source and country. Edit the UTF-8 file with one country per line. The country
-is a quoted search term, so a posting can match when it mentions the country
-even if its listed location is elsewhere.
+per source, filter phrase, and country. Edit the UTF-8 file with one country per
+line. The country is a quoted search term, so a posting can match when it mentions
+the country even if its listed location is elsewhere.
 
 New links are saved with
 their first-seen time and start unchecked. Rediscovered links can get updated

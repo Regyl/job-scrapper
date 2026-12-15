@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 EXCLUSIONS_FILE = Path(__file__).parent / "data" / "exclusions.txt"
 ENV_FILE = Path(__file__).resolve().with_name(".env")
 LOCATION_EXCLUSIONS_FILE = EXCLUSIONS_FILE.with_name("location-exclusions.txt")
+TARGET_FILTERS_FILE = EXCLUSIONS_FILE.with_name("target-filters.txt")
 TARGET_LOCATIONS_FILE = EXCLUSIONS_FILE.with_name("target-locations.txt")
 
 Number = TypeVar("Number", int, float)
@@ -84,6 +85,13 @@ def scrape(
     specific_countries_only: bool = False,
     attempts: int = 2,
 ) -> list[JobRow]:
+    try:
+        target_filters = load_phrases(TARGET_FILTERS_FILE)
+    except (OSError, UnicodeError) as error:
+        raise RuntimeError(f"Could not read {TARGET_FILTERS_FILE}: {error}") from error
+    if not target_filters:
+        raise RuntimeError(f"No target filters in {TARGET_FILTERS_FILE}")
+
     countries: tuple[str, ...] = ()
     if specific_countries_only:
         try:
@@ -113,7 +121,8 @@ def scrape(
         page = browser.contexts[0].new_page()
         try:
             rows = fetch_jobs(
-                page, max_pages, phrases, delay_seconds=delay_seconds, countries=countries
+                page, max_pages, phrases, delay_seconds=delay_seconds,
+                target_filters=target_filters, countries=countries,
             )
         finally:
             if not page.is_closed():
