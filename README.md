@@ -1,8 +1,8 @@
 # Java job search scraper
 
 Run Google searches for Java jobs mentioning phrases from `data/target-filters.txt`
-on Lever, Greenhouse, and Ashby. Verified postings are stored in PostgreSQL and
-can be reviewed from a local web page.
+on Lever, Greenhouse, Ashby, and SmartRecruiters. Verified postings are stored
+in PostgreSQL and can be reviewed from a local web page.
 
 ## Setup
 
@@ -51,24 +51,17 @@ apply when the review page starts the scraper.
 cp .env.example .env
 python scrape_jobs.py
 MAX_PAGES=1 python scrape_jobs.py
-SPECIFIC_COUNTRIES_ONLY=true python scrape_jobs.py
 ```
 
 | Variable | Default | Description |
 |---|---:|---|
 | `MAX_PAGES` | `20` | Google result pages per query, at least one. |
 | `DELAY_SECONDS` | `1` | Finite, non-negative wait in seconds for Google result pages and verification retries. |
-| `SPECIFIC_COUNTRIES_ONLY` | `false` | Set to `true` to search by target country. |
 | `POSTING_ATTEMPTS` | `2` | Total attempts per public page or job-board API request, including the initial request. Set to `1` to disable retries. |
 
 Edit `data/target-filters.txt` with one phrase per line. The scraper ignores blank
 lines and runs a separate Google query for each source and phrase, combining the
 quoted phrase with `"java"`. Save the file as UTF-8 with at least one phrase.
-
-Country-specific search reads `data/target-locations.txt` and runs one Google query
-per source, filter phrase, and country. Edit the UTF-8 file with one country per
-line. The country is a quoted search term, so a posting can match when it mentions
-the country even if its listed location is elsewhere.
 
 New links are saved with
 their first-seen time and start unchecked. Rediscovered links can get updated
@@ -99,9 +92,9 @@ python -m pytest
 
 Add or remove phrases in `exclusions.txt`, one plain phrase per line. The
 scraper ignores blank lines and applies every phrase as a quoted Google
-exclusion to all searches. It also checks the descriptions fetched from Lever,
-Greenhouse, and Ashby for those phrases, allowing differences in case, Unicode
-formatting, and whitespace. Save the file as UTF-8.
+exclusion to all searches. It also checks the verified job descriptions for those
+phrases, allowing differences in case, Unicode formatting, and whitespace. Save
+the file as UTF-8.
 
 Add or remove locations in `data/location-exclusions.txt`, one full location
 per line. The scraper compares each line with the full location it would save,

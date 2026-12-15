@@ -21,7 +21,7 @@ from job_scraper.exclusions import (
     matches_exclusion,
 )
 from job_scraper.posting_http import AshbyBoard, fetch_posting_details, posting_page_exists
-from repository.jobs import JobRow, save_jobs
+from repository.jobs import JobRow, existing_job_urls, save_jobs
 
 
 log = logging.getLogger(__name__)
@@ -30,7 +30,6 @@ EXCLUSIONS_FILE = Path(__file__).parent / "data" / "exclusions.txt"
 ENV_FILE = Path(__file__).resolve().with_name(".env")
 LOCATION_EXCLUSIONS_FILE = EXCLUSIONS_FILE.with_name("location-exclusions.txt")
 TARGET_FILTERS_FILE = EXCLUSIONS_FILE.with_name("target-filters.txt")
-TARGET_LOCATIONS_FILE = EXCLUSIONS_FILE.with_name("target-locations.txt")
 
 Number = TypeVar("Number", int, float)
 
@@ -82,7 +81,6 @@ def scrape(
     max_pages: int,
     delay_seconds: float = 2,
     *,
-    specific_countries_only: bool = False,
     attempts: int = 2,
 ) -> list[JobRow]:
     try:
@@ -91,15 +89,6 @@ def scrape(
         raise RuntimeError(f"Could not read {TARGET_FILTERS_FILE}: {error}") from error
     if not target_filters:
         raise RuntimeError(f"No target filters in {TARGET_FILTERS_FILE}")
-
-    countries: tuple[str, ...] = ()
-    if specific_countries_only:
-        try:
-            countries = tuple(dict.fromkeys(load_phrases(TARGET_LOCATIONS_FILE)))
-        except (OSError, UnicodeError) as error:
-            raise RuntimeError(f"Could not read {TARGET_LOCATIONS_FILE}: {error}") from error
-        if not countries:
-            raise RuntimeError(f"No target countries in {TARGET_LOCATIONS_FILE}")
 
     phrases = load_phrases(EXCLUSIONS_FILE)
     patterns = exclusion_patterns(phrases)
@@ -122,11 +111,18 @@ def scrape(
         try:
             rows = fetch_jobs(
                 page, max_pages, phrases, delay_seconds=delay_seconds,
-                target_filters=target_filters, countries=countries,
+                target_filters=target_filters,
             )
         finally:
             if not page.is_closed():
                 page.close()
+        if not rows:
+            return []
+        stored_urls = existing_job_urls([url for _, url in rows])
+        rows = [row for row in rows if row[1] not in stored_urls]
+        if not rows:
+            return []
+
         request = playwright.request.new_context()
         try:
             return verify_rows(
@@ -170,18 +166,13 @@ def main() -> int:
         attempts = _read_number(
             settings, "POSTING_ATTEMPTS", "2", int, lambda value: value >= 1, "an integer of at least 1"
         )
-        countries_setting = (settings.get("SPECIFIC_COUNTRIES_ONLY", "false") or "").strip().lower()
-        if countries_setting not in {"true", "false"}:
-            raise ValueError("SPECIFIC_COUNTRIES_ONLY must be true or false")
     except (ValueError, OSError) as e:
         log.error(e)
 
     try:
-        rows = scrape(
-            max_pages, delay_seconds=delay_seconds,
-            specific_countries_only=countries_setting == "true", attempts=attempts,
-        )
-        save_jobs(rows)
+        rows = scrape(max_pages, delay_seconds=delay_seconds, attempts=attempts)
+        if rows:
+            save_jobs(rows)
     except (RuntimeError, PlaywrightError, DatabaseError, OSError, UnicodeError) as error:
         log.error("%s", error)
         return 1

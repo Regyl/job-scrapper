@@ -15,6 +15,12 @@ def connect() -> psycopg.Connection[TupleRow]:
     )
 
 
+def existing_job_urls(urls: list[str]) -> set[str]:
+    with connect() as connection:
+        rows = connection.execute("SELECT url FROM jobs WHERE url = ANY(%s)", (urls,))
+        return {url for (url,) in rows}
+
+
 def save_jobs(rows: Iterable[JobRow]) -> None:
     with connect() as connection, connection.cursor() as cursor:
         cursor.executemany(

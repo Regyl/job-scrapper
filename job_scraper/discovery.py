@@ -18,6 +18,9 @@ POSTINGS = {
     "lever": ("jobs.lever.co", re.compile(rf"/[^/]+/{UUID_PATTERN}", re.I)),
     "greenhouse": ("job-boards.greenhouse.io", re.compile(r"/[^/]+/jobs/[0-9]+")),
     "ashby": ("jobs.ashbyhq.com", re.compile(rf"/[^/]+/{UUID_PATTERN}", re.I)),
+    "smartrecruiters": (
+        "jobs.smartrecruiters.com", re.compile(r"/[\w.-]+/[0-9]+-[^/]+", re.ASCII),
+    ),
 }
 NO_RESULTS = re.compile(
     r"did not match any documents|no results found|couldn't find any results", re.I
@@ -120,16 +123,13 @@ def fetch_jobs(
     delay_seconds: float = 2,
     *,
     target_filters: Iterable[str],
-    countries: Iterable[str] = (),
 ) -> list[CandidateRow]:
     exclusions = [f'-"{phrase}"' for phrase in phrases]
     filters = tuple(target_filters)
-    country_terms = tuple(f' AND "{country}"' for country in countries) or ("",)
     searches = (
-        (source, f'site:{host} ("java" AND "{phrase}"{country_term})')
+        (source, f'site:{host} ("java" AND "{phrase}")')
         for source, (host, _) in POSTINGS.items()
         for phrase in filters
-        for country_term in country_terms
     )
     rows = []
     seen = set()

@@ -9,7 +9,7 @@ from playwright.sync_api import APIRequestContext, APIResponse
 from playwright.sync_api import Error as PlaywrightError
 
 from .discovery import posting_url
-from .exclusions import ashby_posting_description, posting_description
+from .exclusions import ashby_posting_description, html_text, normalize_text, posting_description
 
 
 TRANSIENT_STATUSES = {408, 429, 500, 502, 503, 504}
@@ -124,6 +124,46 @@ def _fetch_ashby_board(
     return postings
 
 
+def _fetch_smartrecruiters_posting(
+    request: APIRequestContext, board: str, job_id: str, *, delay_seconds: float, attempts: int
+) -> PostingDetails | None:
+    endpoint = f"https://api.smartrecruiters.com/v1/companies/{board}/postings/{job_id}"
+    with _open_response(request, endpoint, delay_seconds=delay_seconds, attempts=attempts) as response:
+        if response.status in (404, 410):
+            return None
+        if not response.ok:
+            raise ValueError(f"job board API returned HTTP {response.status}")
+        payload = response.json()
+
+    if not isinstance(payload, dict) or str(payload.get("id")) != job_id:
+        raise ValueError("SmartRecruiters payload does not identify the requested posting")
+    company = payload.get("company")
+    identifier = company.get("identifier") if isinstance(company, dict) else None
+    if isinstance(identifier, str) and identifier.casefold() != board.casefold():
+        raise ValueError("SmartRecruiters payload does not identify the requested company")
+    if payload.get("active") is False:
+        return None
+
+    job_ad = payload.get("jobAd")
+    sections = job_ad.get("sections") if isinstance(job_ad, dict) else None
+    texts = []
+    if isinstance(sections, dict):
+        for section in sections.values():
+            content = section.get("text") if isinstance(section, dict) else None
+            if isinstance(content, str):
+                texts.append(html_text(content))
+    description = normalize_text(" ".join(texts))
+    if not description:
+        raise ValueError("missing or empty SmartRecruiters posting description")
+
+    name = company.get("name") if isinstance(company, dict) else None
+    company_name = (name.strip() if isinstance(name, str) else "") or board
+    location = payload.get("location")
+    full_location = location.get("fullLocation") if isinstance(location, dict) else None
+    location_name = (full_location.strip() or None) if isinstance(full_location, str) else None
+    return description, location_name, company_name, "smartrecruiters"
+
+
 def fetch_posting_details(
     request: APIRequestContext,
     url: str,
@@ -134,6 +174,13 @@ def fetch_posting_details(
 ) -> PostingDetails | None:
     posting = urlsplit(url)
     board, *_, job_id = posting.path.strip("/").split("/")
+    if posting.hostname == "jobs.smartrecruiters.com":
+        if posting_url(url, "smartrecruiters") is None:
+            raise ValueError("invalid SmartRecruiters posting URL")
+        return _fetch_smartrecruiters_posting(
+            request, board, job_id.split("-", 1)[0], delay_seconds=delay_seconds, attempts=attempts
+        )
+
     if posting.hostname == "jobs.ashbyhq.com":
         canonical_url = posting_url(url, "ashby")
         if canonical_url is None:
