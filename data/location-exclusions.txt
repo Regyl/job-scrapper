@@ -1,19 +1,20 @@
 India
 Mexico
 Ukraine
-Taiwan
-China
-South Korea
-Hong Kong
 Singapore
 Colombia
-United States
+Taiwan
+South Korea
+China
+Hong Kong
+Israel
+Tel Aviv
 USA
+United States
 Boston
 Salt Lake City
 San Francisco
 New York
-USA
 Litchfield Park
 Arizona
 Los Angeles
@@ -29,7 +30,6 @@ Waltham
 Chantilly, VA
 Needham, MA
 Chicago, IL
-Tel Aviv
 Austin - TX
 Menlo Park, CA
 Bellevue, WA
