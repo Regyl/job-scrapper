@@ -1,4 +1,6 @@
 India
+Bengaluru
+Japan
 Mexico
 Ukraine
 Singapore
@@ -11,6 +13,12 @@ Israel
 Tel Aviv
 USA
 United States
+Redlands, CA
+Jersey City
+Alpharetta, GA
+Philadelphia
+Bellevue
+Washington
 Boston
 Salt Lake City
 San Francisco

@@ -2,8 +2,10 @@
 
 import re
 import unicodedata
+from collections.abc import Iterable, Mapping
 from html import unescape
 from html.parser import HTMLParser
+from pathlib import Path
 
 
 HTML_BREAKS = set(
@@ -14,23 +16,23 @@ HTML_TAG = re.compile(r"</?[a-z][^>]*>", re.I)
 
 
 class DescriptionText(HTMLParser):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
-        self.parts = []
+        self.parts: list[str] = []
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in HTML_BREAKS:
             self.parts.append(" ")
 
-    def handle_endtag(self, tag):
+    def handle_endtag(self, tag: str) -> None:
         if tag in HTML_BREAKS:
             self.parts.append(" ")
 
-    def handle_data(self, data):
+    def handle_data(self, data: str) -> None:
         self.parts.append(data)
 
 
-def html_text(value):
+def html_text(value: str) -> str:
     if not HTML_TAG.search(value):
         decoded = unescape(value)
         if HTML_TAG.search(decoded):
@@ -41,13 +43,13 @@ def html_text(value):
     return "".join(parser.parts)
 
 
-def normalize_text(value):
+def normalize_text(value: str) -> str:
     value = "".join(char for char in value if unicodedata.category(char) != "Cf")
     value = unicodedata.normalize("NFKC", value).casefold()
     return re.sub(r"\s*:\s*", ":", " ".join(value.split()))
 
 
-def exclusion_patterns(phrases):
+def exclusion_patterns(phrases: Iterable[str]) -> list[re.Pattern[str]]:
     patterns = []
     for phrase in phrases:
         normalized = normalize_text(phrase)
@@ -56,7 +58,7 @@ def exclusion_patterns(phrases):
     return patterns
 
 
-def posting_description(payload, host, job_id):
+def posting_description(payload: object, host: str | None, job_id: str) -> str:
     if not isinstance(payload, dict) or str(payload.get("id")).lower() != job_id.lower():
         raise ValueError("payload does not identify the requested posting")
 
@@ -98,15 +100,28 @@ def posting_description(payload, host, job_id):
     return normalized
 
 
-def load_phrases(path):
+def ashby_posting_description(payload: Mapping[str, object]) -> str:
+    plain = payload.get("descriptionPlain")
+    normalized = normalize_text(plain) if isinstance(plain, str) else ""
+    if normalized:
+        return normalized
+
+    markup = payload.get("descriptionHtml")
+    normalized = normalize_text(html_text(markup)) if isinstance(markup, str) else ""
+    if normalized:
+        return normalized
+    raise ValueError("missing or empty Ashby posting description")
+
+
+def load_phrases(path: Path) -> list[str]:
     lines = path.read_text(encoding="utf-8-sig").splitlines()
     return [phrase for line in lines if (phrase := line.strip())]
 
 
-def load_location_exclusions(path):
+def load_location_exclusions(path: Path) -> set[str]:
     lines = path.read_text(encoding="utf-8-sig").split("\n")
     return {line for line in lines if line.strip()}
 
 
-def matches_exclusion(description, patterns):
+def matches_exclusion(description: str, patterns: Iterable[re.Pattern[str]]) -> bool:
     return any(pattern.search(description) for pattern in patterns)

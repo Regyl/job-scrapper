@@ -3,9 +3,12 @@
 import logging
 import re
 import time
+from collections.abc import Iterable, Iterator
+from typing import TypedDict
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit, urlunsplit
 
 from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import Page
 
 
 log = logging.getLogger(__name__)
@@ -13,24 +16,32 @@ log = logging.getLogger(__name__)
 SEARCHES = (
     ("lever", 'site:jobs.lever.co ("java" AND "visa sponsorship")'),
     ("greenhouse", 'site:job-boards.greenhouse.io ("java" AND "visa sponsorship")'),
+    ("ashby", 'site:jobs.ashbyhq.com ("java" AND "visa sponsorship")'),
 )
+UUID_PATTERN = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
 POSTINGS = {
-    "lever": (
-        "jobs.lever.co",
-        re.compile(r"/[^/]+/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.I),
-    ),
+    "lever": ("jobs.lever.co", re.compile(rf"/[^/]+/{UUID_PATTERN}", re.I)),
     "greenhouse": ("job-boards.greenhouse.io", re.compile(r"/[^/]+/jobs/[0-9]+")),
+    "ashby": ("jobs.ashbyhq.com", re.compile(rf"/[^/]+/{UUID_PATTERN}", re.I)),
 }
 NO_RESULTS = re.compile(
     r"did not match any documents|no results found|couldn't find any results", re.I
 )
 
 
-def search_url(query):
+class SearchResult(TypedDict):
+    title: str
+    href: str
+
+
+CandidateRow = tuple[str, str]
+
+
+def search_url(query: str) -> str:
     return "https://www.google.com/search?" + urlencode({"q": query, "hl": "en"})
 
 
-def posting_url(href, source):
+def posting_url(href: str, source: str) -> str | None:
     url = urlsplit(href)
     if url.path == "/url" and url.netloc in ("", "www.google.com"):
         params = parse_qs(url.query)
@@ -48,7 +59,9 @@ def posting_url(href, source):
     return urlunsplit(("https", host, path, "", ""))
 
 
-def extract_rows(results, source, seen):
+def extract_rows(
+    results: Iterable[SearchResult], source: str, seen: set[str]
+) -> Iterator[CandidateRow]:
     for result in results:
         title = result["title"].strip()
         try:
@@ -60,7 +73,7 @@ def extract_rows(results, source, seen):
             yield title, url
 
 
-def captcha_present(page):
+def captcha_present(page: Page) -> bool | int:
     url = urlsplit(page.url)
     return url.hostname != "consent.google.com" and (
         url.path.startswith("/sorry")
@@ -68,7 +81,7 @@ def captcha_present(page):
     )
 
 
-def wait_for_captcha(page):
+def wait_for_captcha(page: Page) -> None:
     log.warning("Google presented a CAPTCHA. Solve it in Chrome to resume discovery.")
     try:
         while True:
@@ -84,7 +97,7 @@ def wait_for_captcha(page):
         raise
 
 
-def search_page(page):
+def search_page(page: Page) -> list[SearchResult]:
     if captcha_present(page):
         wait_for_captcha(page)
     url = urlsplit(page.url)
@@ -105,9 +118,16 @@ def search_page(page):
     return results
 
 
-def fetch_jobs(page, max_pages, phrases, delay_seconds=2, *, countries=()):
+def fetch_jobs(
+    page: Page,
+    max_pages: int,
+    phrases: Iterable[str],
+    delay_seconds: float = 2,
+    *,
+    countries: Iterable[str] = (),
+) -> list[CandidateRow]:
     exclusions = [f'-"{phrase}"' for phrase in phrases]
-    searches = SEARCHES
+    searches: Iterable[tuple[str, str]] = SEARCHES
     if countries:
         searches = [
             (source, f'{query.removesuffix(")")} AND "{country}")')

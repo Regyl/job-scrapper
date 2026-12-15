@@ -1,17 +1,21 @@
 import os
+from collections.abc import Iterable
 
 import psycopg
-from psycopg.rows import dict_row
+from psycopg.rows import DictRow, TupleRow, dict_row
 
 
-def connect():
+JobRow = tuple[str, str, str | None, str, str]
+
+
+def connect() -> psycopg.Connection[TupleRow]:
     return psycopg.connect(
         os.environ.get("DATABASE_URL", "postgresql://user:pwd@127.0.0.1:5432/db"),
         connect_timeout=5,
     )
 
 
-def save_jobs(rows):
+def save_jobs(rows: Iterable[JobRow]) -> None:
     with connect() as connection, connection.cursor() as cursor:
         cursor.executemany(
             """
@@ -27,7 +31,7 @@ def save_jobs(rows):
         )
 
 
-def list_jobs(show_all):
+def list_jobs(show_all: bool) -> list[DictRow]:
     with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
@@ -41,7 +45,7 @@ def list_jobs(show_all):
         return cursor.fetchall()
 
 
-def set_checked(url, checked):
+def set_checked(url: str, checked: bool) -> bool:
     with connect() as connection:
         result = connection.execute(
             "UPDATE jobs SET checked = %s WHERE url = %s", (checked, url)

@@ -2,22 +2,26 @@ import argparse
 import logging
 import math
 import os
+import re
 import sys
+from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path
+from typing import TypeVar
 
 from dotenv import dotenv_values
+from playwright.sync_api import APIRequestContext
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
 from psycopg import Error as DatabaseError
 
-from job_scraper.discovery import fetch_jobs
+from job_scraper.discovery import CandidateRow, fetch_jobs
 from job_scraper.exclusions import (
     exclusion_patterns,
     load_location_exclusions,
     load_phrases,
     matches_exclusion,
 )
-from job_scraper.posting_http import fetch_posting_details, posting_page_exists
-from repository.jobs import save_jobs
+from job_scraper.posting_http import AshbyBoard, fetch_posting_details, posting_page_exists
+from repository.jobs import JobRow, save_jobs
 
 
 log = logging.getLogger(__name__)
@@ -27,10 +31,21 @@ ENV_FILE = Path(__file__).resolve().with_name(".env")
 LOCATION_EXCLUSIONS_FILE = EXCLUSIONS_FILE.with_name("location-exclusions.txt")
 TARGET_LOCATIONS_FILE = EXCLUSIONS_FILE.with_name("target-locations.txt")
 
+Number = TypeVar("Number", int, float)
 
-def verify_rows(request, rows, patterns, excluded_locations, *, delay_seconds=1, attempts=2):
+
+def verify_rows(
+    request: APIRequestContext,
+    rows: Iterable[CandidateRow],
+    patterns: Collection[re.Pattern[str]],
+    excluded_locations: Collection[str],
+    *,
+    delay_seconds: float = 1,
+    attempts: int = 2,
+) -> list[JobRow]:
     verified = []
     failures = 0
+    ashby_boards: dict[str, AshbyBoard] = {}
     for title, url in rows:
         stage = "public posting page"
         try:
@@ -40,7 +55,7 @@ def verify_rows(request, rows, patterns, excluded_locations, *, delay_seconds=1,
 
             stage = "job board API"
             details = fetch_posting_details(
-                request, url, delay_seconds=delay_seconds, attempts=attempts
+                request, url, delay_seconds=delay_seconds, attempts=attempts, ashby_boards=ashby_boards
             )
             if details is None:
                 log.info("Excluded %s (%s not found details)", url, stage)
@@ -51,13 +66,10 @@ def verify_rows(request, rows, patterns, excluded_locations, *, delay_seconds=1,
             failures += 1
             continue
 
-        excluded_by_location = False
-        for exclusion in excluded_locations:
-            if exclusion in location:
-                log.info("Excluded %s (location matches %r)", url, location)
-                excluded_by_location = True
-                break
-        if not excluded_by_location and not matches_exclusion(description, patterns):
+        if location is not None and any(exclusion in location for exclusion in excluded_locations):
+            log.info("Excluded %s (location matches %r)", url, location)
+            continue
+        if not matches_exclusion(description, patterns):
             verified.append((title, url, location, company_name, source))
 
     if failures:
@@ -65,8 +77,14 @@ def verify_rows(request, rows, patterns, excluded_locations, *, delay_seconds=1,
     return verified
 
 
-def scrape(max_pages, delay_seconds=2, *, specific_countries_only=False, attempts=2):
-    countries = ()
+def scrape(
+    max_pages: int,
+    delay_seconds: float = 2,
+    *,
+    specific_countries_only: bool = False,
+    attempts: int = 2,
+) -> list[JobRow]:
+    countries: tuple[str, ...] = ()
     if specific_countries_only:
         try:
             countries = tuple(dict.fromkeys(load_phrases(TARGET_LOCATIONS_FILE)))
@@ -110,7 +128,14 @@ def scrape(max_pages, delay_seconds=2, *, specific_countries_only=False, attempt
             request.dispose()
 
 
-def _read_number(settings, name, default, convert, is_valid, requirement):
+def _read_number(
+    settings: Mapping[str, str | None],
+    name: str,
+    default: str,
+    convert: Callable[[str], Number],
+    is_valid: Callable[[Number], bool],
+    requirement: str,
+) -> Number:
     try:
         value = convert((settings.get(name, default) or "").strip())
     except ValueError:
@@ -120,7 +145,7 @@ def _read_number(settings, name, default, convert, is_valid, requirement):
     return value
 
 
-def main():
+def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 
     try:

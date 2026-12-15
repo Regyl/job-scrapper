@@ -3,8 +3,9 @@ import subprocess
 import sys
 from threading import Lock, Thread
 
-from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request, url_for
 from psycopg import Error as DatabaseError
+from werkzeug.wrappers import Response as WerkzeugResponse
 
 from repository.jobs import list_jobs, set_checked
 
@@ -12,13 +13,13 @@ from repository.jobs import list_jobs, set_checked
 SCRAPER = Path(__file__).with_name("scrape_jobs.py").resolve()
 
 
-def create_app():
+def create_app() -> Flask:
     app = Flask(__name__)
     app.config["TRUSTED_HOSTS"] = ["127.0.0.1", "localhost"]
     run_lock = Lock()
     run_status = "idle"
 
-    def run_scraper():
+    def run_scraper() -> None:
         nonlocal run_status
         status = "failed"
         try:
@@ -32,13 +33,13 @@ def create_app():
                 run_status = status
 
     @app.before_request
-    def check_form_origin():
+    def check_form_origin() -> None:
         if request.method == "POST":
             if request.headers.get("Origin") != request.host_url.rstrip("/"):
                 abort(403)
 
     @app.get("/")
-    def index():
+    def index() -> str | tuple[str, int]:
         show_all = request.args.get("view") == "all"
         with run_lock:
             status = run_status
@@ -52,7 +53,7 @@ def create_app():
         return render_template("review.html", jobs=jobs, show_all=show_all, status=status)
 
     @app.post("/jobs/checked")
-    def update_job():
+    def update_job() -> WerkzeugResponse:
         url = request.form.get("url")
         checked = request.form.get("checked")
         if not url or checked not in {"true", "false"}:
@@ -67,7 +68,7 @@ def create_app():
         return redirect(url_for("index", view=request.args.get("view")), code=303)
 
     @app.post("/scrape")
-    def start_scrape():
+    def start_scrape() -> WerkzeugResponse:
         nonlocal run_status
         with run_lock:
             if run_status != "running":
@@ -80,7 +81,7 @@ def create_app():
         return redirect(url_for("index", view=request.args.get("view")), code=303)
 
     @app.get("/scrape/status")
-    def scrape_status():
+    def scrape_status() -> Response:
         with run_lock:
             return jsonify(status=run_status)
 

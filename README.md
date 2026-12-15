@@ -1,8 +1,8 @@
 # Java job search scraper
 
-Run the two Google searches for Java jobs mentioning visa sponsorship on Lever
-and Greenhouse. Verified postings are stored in PostgreSQL and can be reviewed
-from a local web page.
+Run Google searches for Java jobs mentioning visa sponsorship on Lever,
+Greenhouse, and Ashby. Verified postings are stored in PostgreSQL and can be
+reviewed from a local web page.
 
 ## Setup
 
@@ -62,10 +62,9 @@ SPECIFIC_COUNTRIES_ONLY=true python scrape_jobs.py
 | `POSTING_ATTEMPTS` | `2` | Total attempts per public page or job-board API request, including the initial request. Set to `1` to disable retries. |
 
 Country-specific search reads `data/target-locations.txt` and runs one Google query
-per job board and country. The current list produces 12 queries across Lever
-and Greenhouse. Edit the UTF-8 file with one country per line. The country is a
-quoted search term, so a posting can match when it mentions the country even
-if its listed location is elsewhere.
+per source and country. Edit the UTF-8 file with one country per line. The country
+is a quoted search term, so a posting can match when it mentions the country
+even if its listed location is elsewhere.
 
 New links are saved with
 their first-seen time and start unchecked. Rediscovered links can get updated
@@ -96,8 +95,8 @@ python -m pytest
 
 Add or remove phrases in `exclusions.txt`, one plain phrase per line. The
 scraper ignores blank lines and applies every phrase as a quoted Google
-exclusion to both searches. It also checks the descriptions fetched from Lever
-and Greenhouse for those phrases, allowing differences in case, Unicode
+exclusion to all searches. It also checks the descriptions fetched from Lever,
+Greenhouse, and Ashby for those phrases, allowing differences in case, Unicode
 formatting, and whitespace. Save the file as UTF-8.
 
 Add or remove locations in `data/location-exclusions.txt`, one full location
