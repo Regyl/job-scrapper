@@ -5,7 +5,7 @@ import psycopg
 from psycopg.rows import DictRow, TupleRow, dict_row
 
 
-JobRow = tuple[str, str, str | None, str, str]
+JobRow = tuple[str, str, str | None, str, str, str]
 
 
 def connect() -> psycopg.Connection[TupleRow]:
@@ -25,13 +25,14 @@ def save_jobs(rows: Iterable[JobRow]) -> None:
     with connect() as connection, connection.cursor() as cursor:
         cursor.executemany(
             """
-            INSERT INTO jobs (title, url, location, company_name, source)
-            VALUES (%s, %s, %s, %s, %s)
+            INSERT INTO jobs (title, url, location, company_name, source, description)
+            VALUES (%s, %s, %s, %s, %s, %s)
             ON CONFLICT (url) DO UPDATE
                 SET title = EXCLUDED.title,
                     location = EXCLUDED.location,
                     company_name = EXCLUDED.company_name,
-                    source = EXCLUDED.source
+                    source = EXCLUDED.source,
+                    description = EXCLUDED.description
             """,
             rows,
         )
@@ -41,7 +42,7 @@ def list_jobs(show_all: bool) -> list[DictRow]:
     with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
-            SELECT title, url, location, company_name, source, first_seen, checked
+            SELECT title, url, location, company_name, source, description, first_seen, checked
             FROM jobs
             WHERE %s OR NOT checked
             ORDER BY first_seen DESC, url

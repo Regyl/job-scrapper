@@ -22,11 +22,11 @@ class DescriptionText(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         if tag in HTML_BREAKS:
-            self.parts.append(" ")
+            self.parts.append("\n")
 
     def handle_endtag(self, tag: str) -> None:
         if tag in HTML_BREAKS:
-            self.parts.append(" ")
+            self.parts.append("\n")
 
     def handle_data(self, data: str) -> None:
         self.parts.append(data)
@@ -40,7 +40,8 @@ def html_text(value: str) -> str:
     parser = DescriptionText()
     parser.feed(value)
     parser.close()
-    return "".join(parser.parts)
+    lines = "".join(parser.parts).splitlines()
+    return "\n".join(line for raw in lines if (line := raw.strip()))
 
 
 def normalize_text(value: str) -> str:
@@ -87,29 +88,27 @@ def posting_description(payload: object, host: str | None, job_id: str) -> str:
                 raise ValueError("invalid Lever list section")
             sections.extend(html_text(section[key]) for key in ("text", "content"))
         sections.append(fields[1])
-        description = " ".join(sections)
+        description = "\n\n".join(text for section in sections if (text := section.strip()))
     else:
         content = payload.get("content")
         if not isinstance(content, str):
             raise ValueError("missing or invalid Greenhouse content")
         description = html_text(content)
 
-    normalized = normalize_text(description)
-    if not normalized:
+    if not normalize_text(description):
         raise ValueError("empty posting description")
-    return normalized
+    return description
 
 
 def ashby_posting_description(payload: Mapping[str, object]) -> str:
     plain = payload.get("descriptionPlain")
-    normalized = normalize_text(plain) if isinstance(plain, str) else ""
-    if normalized:
-        return normalized
+    if isinstance(plain, str) and normalize_text(plain):
+        return plain.strip()
 
     markup = payload.get("descriptionHtml")
-    normalized = normalize_text(html_text(markup)) if isinstance(markup, str) else ""
-    if normalized:
-        return normalized
+    description = html_text(markup) if isinstance(markup, str) else ""
+    if normalize_text(description):
+        return description
     raise ValueError("missing or empty Ashby posting description")
 
 
@@ -124,4 +123,5 @@ def load_location_exclusions(path: Path) -> set[str]:
 
 
 def matches_exclusion(description: str, patterns: Iterable[re.Pattern[str]]) -> bool:
-    return any(pattern.search(description) for pattern in patterns)
+    normalized = normalize_text(description)
+    return any(pattern.search(normalized) for pattern in patterns)

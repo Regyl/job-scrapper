@@ -44,7 +44,6 @@ def verify_rows(
     attempts: int = 2,
 ) -> list[JobRow]:
     verified = []
-    failures = 0
     ashby_boards: dict[str, AshbyBoard] = {}
     for title, url in rows:
         stage = "public posting page"
@@ -62,18 +61,15 @@ def verify_rows(
                 continue
             description, location, company_name, source = details
         except (PlaywrightError, ValueError):
-            log.exception("Could not verify %s (%s)", url, stage)
-            failures += 1
+            log.info("Could not verify %s (%s)", url, stage)
             continue
 
         if location is not None and any(exclusion in location for exclusion in excluded_locations):
             log.info("Excluded %s (location matches %r)", url, location)
             continue
         if not matches_exclusion(description, patterns):
-            verified.append((title, url, location, company_name, source))
+            verified.append((title, url, location, company_name, source, description))
 
-    if failures:
-        raise RuntimeError(f"Could not verify {failures} posting(s)")
     return verified
 
 

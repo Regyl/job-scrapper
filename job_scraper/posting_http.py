@@ -152,8 +152,8 @@ def _fetch_smartrecruiters_posting(
             content = section.get("text") if isinstance(section, dict) else None
             if isinstance(content, str):
                 texts.append(html_text(content))
-    description = normalize_text(" ".join(texts))
-    if not description:
+    description = "\n\n".join(text for text in texts if text)
+    if not normalize_text(description):
         raise ValueError("missing or empty SmartRecruiters posting description")
 
     name = company.get("name") if isinstance(company, dict) else None

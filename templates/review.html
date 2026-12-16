@@ -19,6 +19,9 @@
     ul { padding: 0; list-style: none; }
     li { padding: 1rem; background: #fff; border: 1px solid #dce2eb; border-radius: .5rem; margin-bottom: .5rem; }
     li div { flex: 1 1 18rem; min-width: 0; }
+    li details { flex: 1 1 100%; min-width: 0; }
+    summary { cursor: pointer; }
+    .job-description { margin: .5rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     small, #run-status { color: #45566b; }
     small { display: block; margin-top: .25rem; overflow-wrap: anywhere; }
     [role="alert"] { color: #922b2b; }
@@ -61,6 +64,10 @@
             <input type="hidden" name="checked" value="{{ 'false' if job.checked else 'true' }}">
             <button>{{ 'Reopen' if job.checked else 'Mark checked' }}</button>
           </form>
+          <details>
+            <summary>Job description</summary>
+            <p class="job-description">{{ job.description }}</p>
+          </details>
         </li>
       {% endfor %}
     </ul>
