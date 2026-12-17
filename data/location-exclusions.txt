@@ -49,3 +49,6 @@ Annapolis Junction, MD
 Richmond
 Washington, DC
 Santa Clara
+Chicago
+Durham, NC
+St. Louis, MO
