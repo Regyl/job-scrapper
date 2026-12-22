@@ -60,8 +60,8 @@ def verify_rows(
                 log.info("Excluded %s (%s not found details)", url, stage)
                 continue
             description, location, company_name, source = details
-        except (PlaywrightError, ValueError):
-            log.info("Could not verify %s (%s)", url, stage)
+        except (PlaywrightError, ValueError) as e:
+            log.info("Could not verify %s: %s", url, e)
             continue
 
         if location is not None and any(exclusion in location for exclusion in excluded_locations):
