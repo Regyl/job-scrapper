@@ -42,7 +42,7 @@ def list_jobs(show_all: bool) -> list[DictRow]:
     with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
         cursor.execute(
             """
-            SELECT title, url, location, company_name, source, description, first_seen, checked
+            SELECT title, url, location, company_name, source, description, first_seen, checked, sponsor_visa
             FROM jobs
             WHERE %s OR NOT checked
             ORDER BY first_seen DESC, url
@@ -56,5 +56,14 @@ def set_checked(url: str, checked: bool) -> bool:
     with connect() as connection:
         result = connection.execute(
             "UPDATE jobs SET checked = %s WHERE url = %s", (checked, url)
+        )
+        return result.rowcount == 1
+
+
+def mark_no_sponsorship(url: str) -> bool:
+    with connect() as connection:
+        result = connection.execute(
+            "UPDATE jobs SET sponsor_visa = FALSE, checked = TRUE WHERE url = %s",
+            (url,),
         )
         return result.rowcount == 1

@@ -2,3 +2,6 @@
 __pycache__/
 .pytest_cache/
 !.env.example
+
+/jobs_descriptions.csv
+scripts/

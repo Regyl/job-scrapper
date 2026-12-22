@@ -29,8 +29,8 @@ Start PostgreSQL and apply the schema from the repository root. The schema
 command can be rerun with the same Docker volume.
 
 ```sh
-docker compose up -d --wait
-docker compose exec -T postgres psql -v ON_ERROR_STOP=1 -U user -d db < schema.sql
+docker compose -f docker/docker-compose.yaml up -d --wait
+docker compose -f docker/docker-compose.yaml exec -T postgres psql -v ON_ERROR_STOP=1 -U user -d db < docker/schema.sql
 ```
 
 Launch the review page on the same machine as Chrome.
@@ -41,7 +41,10 @@ python review_jobs.py
 
 Open [Job review](http://127.0.0.1:8000). Use **Run scrape** to fetch jobs and
 **Mark checked** to clear them from the unchecked view. Open **All jobs** to
-see checked posts or reopen them.
+see checked posts or reopen them. **No visa sponsorship** marks a job checked
+and records that it does not offer sponsorship. Reopening or scraping the job
+again preserves this flag. The default `sponsor_visa = true` means the job
+has not been flagged. It does not confirm sponsorship.
 
 Copy `.env.example` to `.env` next to `scrape_jobs.py` to change the scraper
 settings. Exported environment variables override the file. The same settings

@@ -7,7 +7,7 @@ from flask import Flask, Response, abort, jsonify, redirect, render_template, re
 from psycopg import Error as DatabaseError
 from werkzeug.wrappers import Response as WerkzeugResponse
 
-from repository.jobs import list_jobs, set_checked
+from repository.jobs import list_jobs, mark_no_sponsorship, set_checked
 
 
 SCRAPER = Path(__file__).with_name("scrape_jobs.py").resolve()
@@ -52,14 +52,15 @@ def create_app() -> Flask:
             ), 503
         return render_template("review.html", jobs=jobs, show_all=show_all, status=status)
 
-    @app.post("/jobs/checked")
-    def update_job() -> WerkzeugResponse:
+    @app.post("/jobs/no-sponsorship", defaults={"no_sponsorship": True})
+    @app.post("/jobs/checked", defaults={"no_sponsorship": False})
+    def update_job(no_sponsorship: bool) -> WerkzeugResponse:
         url = request.form.get("url")
         checked = request.form.get("checked")
-        if not url or checked not in {"true", "false"}:
+        if not url or (not no_sponsorship and checked not in {"true", "false"}):
             abort(400)
         try:
-            found = set_checked(url, checked == "true")
+            found = mark_no_sponsorship(url) if no_sponsorship else set_checked(url, checked == "true")
         except DatabaseError:
             app.logger.exception("Could not update job")
             abort(503, "Could not save the review status. Check PostgreSQL and try again.")

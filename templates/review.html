@@ -19,6 +19,7 @@
     ul { padding: 0; list-style: none; }
     li { padding: 1rem; background: #fff; border: 1px solid #dce2eb; border-radius: .5rem; margin-bottom: .5rem; }
     li div { flex: 1 1 18rem; min-width: 0; }
+    li form { display: flex; flex-wrap: wrap; gap: .5rem; }
     li details { flex: 1 1 100%; min-width: 0; }
     summary { cursor: pointer; }
     .job-description { margin: .5rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -58,11 +59,15 @@
             <small>Company: {{ job.company_name }} · Source: {{ job.source }}</small>
             {% if job.location %}<small>{{ job.location }}</small>{% endif %}
             <small>First seen <time datetime="{{ job.first_seen.isoformat() }}">{{ job.first_seen.strftime('%Y-%m-%d %H:%M %Z') }}</time> · {{ 'Checked' if job.checked else 'Unchecked' }}</small>
+            {% if not job.sponsor_visa %}<small>No visa sponsorship</small>{% endif %}
           </div>
-          <form method="post" action="{{ url_for('update_job', view=view) }}">
+          <form method="post" action="{{ url_for('update_job', no_sponsorship=false, view=view) }}">
             <input type="hidden" name="url" value="{{ job.url }}">
             <input type="hidden" name="checked" value="{{ 'false' if job.checked else 'true' }}">
             <button>{{ 'Reopen' if job.checked else 'Mark checked' }}</button>
+            {% if job.sponsor_visa %}
+              <button formaction="{{ url_for('update_job', no_sponsorship=true, view=view) }}">No visa sponsorship</button>
+            {% endif %}
           </form>
           <details>
             <summary>Job description</summary>
